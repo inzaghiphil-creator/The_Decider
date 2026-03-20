@@ -1,4 +1,4 @@
-﻿import { format } from "date-fns";
+import { format } from "date-fns";
 
 import { AppSettings, Criterion, DecisionDraft, DecisionSummary } from "@/constants/types";
 

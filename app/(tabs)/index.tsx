@@ -1,4 +1,4 @@
-﻿import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { CriterionCard } from "@/components/CriterionCard";
 import { ResultCard } from "@/components/ResultCard";

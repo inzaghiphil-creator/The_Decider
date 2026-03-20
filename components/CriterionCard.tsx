@@ -1,4 +1,4 @@
-﻿import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Criterion } from "@/constants/types";
 import { APP_COLORS } from "@/constants/theme";

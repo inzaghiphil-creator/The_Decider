@@ -1,4 +1,4 @@
-﻿import { ActivityIndicator, SafeAreaView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, SafeAreaView, StyleSheet, View } from "react-native";
 import { PropsWithChildren } from "react";
 
 import { APP_COLORS } from "@/constants/theme";

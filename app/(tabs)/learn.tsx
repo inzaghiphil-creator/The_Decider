@@ -1,4 +1,4 @@
-﻿import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { ScreenShell } from "@/components/ScreenShell";
 import { LESSONS, PRO_VALUE_POINTS } from "@/constants/lessons";

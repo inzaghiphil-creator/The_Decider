@@ -1,4 +1,6 @@
-﻿import { Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
+import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
+import type { ParamListBase, RouteProp } from "@react-navigation/native";
 import { Tabs } from "expo-router";
 
 import { APP_COLORS } from "@/constants/theme";
@@ -6,7 +8,11 @@ import { APP_COLORS } from "@/constants/theme";
 export default function TabLayout() {
   return (
     <Tabs
-      screenOptions={({ route }) => ({
+      screenOptions={({
+        route,
+      }: {
+        route: RouteProp<ParamListBase, string>;
+      }): BottomTabNavigationOptions => ({
         headerShown: false,
         tabBarActiveTintColor: APP_COLORS.ink,
         tabBarInactiveTintColor: APP_COLORS.muted,
@@ -21,7 +27,15 @@ export default function TabLayout() {
           fontSize: 12,
           fontWeight: "700",
         },
-        tabBarIcon: ({ color, size, focused }) => {
+        tabBarIcon: ({
+          color,
+          size,
+          focused,
+        }: {
+          color: string;
+          size: number;
+          focused: boolean;
+        }) => {
           const iconMap: Record<string, keyof typeof Ionicons.glyphMap> = {
             index: focused ? "sparkles" : "sparkles-outline",
             learn: focused ? "school" : "school-outline",

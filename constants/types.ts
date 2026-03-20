@@ -1,4 +1,4 @@
-﻿export type Criterion = {
+export type Criterion = {
   id: string;
   label: string;
   weight: number;

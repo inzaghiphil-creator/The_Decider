@@ -1,4 +1,4 @@
-﻿import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { DecisionSummary } from "@/constants/types";
 import { APP_COLORS } from "@/constants/theme";

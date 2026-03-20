@@ -1,4 +1,4 @@
-﻿export const APP_COLORS = {
+export const APP_COLORS = {
   canvas: "#F4EEE3",
   card: "#FFF9F2",
   cardSoft: "#EDE4D7",

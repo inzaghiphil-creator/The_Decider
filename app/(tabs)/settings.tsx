@@ -1,4 +1,4 @@
-﻿import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
 import { ScreenShell } from "@/components/ScreenShell";
 import { StepperField } from "@/components/StepperField";
