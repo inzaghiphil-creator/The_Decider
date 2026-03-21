@@ -6,17 +6,6 @@ export type Criterion = {
   optionBScore: number;
 };
 
-export type DecisionDraft = {
-  title: string;
-  optionA: string;
-  optionB: string;
-  knownFacts: string;
-  assumptions: string;
-  trustedSources: string;
-  learningGoal: string;
-  criteria: Criterion[];
-};
-
 export type DecisionTemplate = {
   id: string;
   label: string;
@@ -35,15 +24,34 @@ export type DecisionSummary = {
   readyCriteria: number;
 };
 
+export type UrgencyLevel = "low" | "medium" | "high" | "urgent";
+
+export type CounterfactualResult = "no" | "not_sure" | "yes_reconsider";
+
+export type DecisionDraft = {
+  decisionPrompt: string;
+  urgency: UrgencyLevel | null;
+  facts: string;
+  assumptions: string;
+  feelings: string;
+  worstRealisticOutcome: string;
+  canHandleWorstCase: boolean | null;
+  bestRealisticOutcome: string;
+  leaning: string;
+  whyThisChoice: string;
+  oppositeMostLikelyOutcome: string;
+  counterfactualResult: CounterfactualResult | null;
+  finalDecision: string;
+  reviewDueAt: string;
+};
+
 export type SavedDecision = DecisionDraft & {
   id: string;
-  savedAt: string;
-  summary: DecisionSummary;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type AppSettings = {
-  defaultWeight: number;
-  defaultScore: number;
   confirmReset: boolean;
 };
 

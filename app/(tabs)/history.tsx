@@ -1,11 +1,10 @@
 import { router } from "expo-router";
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 
-import { ResultCard } from "@/components/ResultCard";
 import { ScreenShell } from "@/components/ScreenShell";
 import { APP_COLORS, APP_METRICS } from "@/constants/theme";
-import { buildDecisionShareText, formatSavedAt } from "@/utils/decision";
 import { useAppStore } from "@/store/useAppStore";
+import { buildDecisionShareText, formatSavedAt, getCounterfactualResultLabel } from "@/utils/decision";
 
 export default function HistoryScreen() {
   const hydrated = useAppStore((state) => state.hydrated);
@@ -38,8 +37,8 @@ export default function HistoryScreen() {
     }
 
     await Share.share({
-      message: buildDecisionShareText(item, item.summary),
-      title: item.title || "The Decider",
+      message: buildDecisionShareText(item),
+      title: item.decisionPrompt || "The Decider",
     });
   };
 
@@ -47,49 +46,61 @@ export default function HistoryScreen() {
     <ScreenShell hydrated={hydrated}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <Text style={styles.eyebrow}>Saved outcomes</Text>
+          <Text style={styles.eyebrow}>Saved reflections</Text>
           <Text style={styles.title}>History</Text>
-          <Text style={styles.subtitle}>Reload a previous matrix, duplicate it into the editor, share it, or delete it.</Text>
+          <Text style={styles.subtitle}>Reload a saved decision, duplicate it into the editor, share it, or delete it.</Text>
         </View>
 
         {history.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No saved decisions yet</Text>
-            <Text style={styles.emptyCopy}>When you save a draft from the Decide tab, it lands here with its scores and winner.</Text>
+            <Text style={styles.emptyCopy}>When you save a completed flow from the Decide tab, it lands here for later review.</Text>
           </View>
         ) : (
           history.map((item) => (
             <View key={item.id} style={styles.entryCard}>
               <View style={styles.rowBetween}>
                 <View style={styles.entryHeader}>
-                  <Text style={styles.entryTitle}>{item.title}</Text>
-                  <Text style={styles.entryMeta}>{formatSavedAt(item.savedAt)}</Text>
+                  <Text style={styles.entryTitle}>{item.decisionPrompt}</Text>
+                  <Text style={styles.entryMeta}>{formatSavedAt(item.createdAt)}</Text>
                 </View>
-                <View style={styles.winnerPill}>
-                  <Text style={styles.winnerPillText}>{item.summary.winnerLabel}</Text>
+                <View style={styles.decisionPill}>
+                  <Text style={styles.decisionPillText}>{item.finalDecision}</Text>
                 </View>
               </View>
 
-              <ResultCard summary={item.summary} optionA={item.optionA} optionB={item.optionB} compact />
-
-              {item.knownFacts ? (
-                <Text style={styles.detailText}>
-                  <Text style={styles.detailLabel}>Known facts: </Text>
-                  {item.knownFacts}
-                </Text>
-              ) : null}
-              {item.trustedSources ? (
-                <Text style={styles.detailText}>
-                  <Text style={styles.detailLabel}>Trusted sources: </Text>
-                  {item.trustedSources}
-                </Text>
-              ) : null}
-              {item.learningGoal ? (
-                <Text style={styles.detailText}>
-                  <Text style={styles.detailLabel}>Learning goal: </Text>
-                  {item.learningGoal}
-                </Text>
-              ) : null}
+              <Text style={styles.detailText}>
+                <Text style={styles.detailLabel}>How urgent is this? </Text>
+                {item.urgency}
+              </Text>
+              <Text style={styles.detailText}>
+                <Text style={styles.detailLabel}>What are you feeling about this? </Text>
+                {item.feelings}
+              </Text>
+              <Text style={styles.detailText}>
+                <Text style={styles.detailLabel}>What's the worst realistic outcome? </Text>
+                {item.worstRealisticOutcome}
+              </Text>
+              <Text style={styles.detailText}>
+                <Text style={styles.detailLabel}>What's the best realistic outcome? </Text>
+                {item.bestRealisticOutcome}
+              </Text>
+              <Text style={styles.detailText}>
+                <Text style={styles.detailLabel}>Why this choice? </Text>
+                {item.whyThisChoice}
+              </Text>
+              <Text style={styles.detailText}>
+                <Text style={styles.detailLabel}>If you chose the opposite, what's the most likely outcome? </Text>
+                {item.oppositeMostLikelyOutcome}
+              </Text>
+              <Text style={styles.detailText}>
+                <Text style={styles.detailLabel}>Does this change your decision? </Text>
+                {getCounterfactualResultLabel(item.counterfactualResult)}
+              </Text>
+              <Text style={styles.detailText}>
+                <Text style={styles.detailLabel}>When should you review this? </Text>
+                {item.reviewDueAt}
+              </Text>
 
               <View style={styles.actionRow}>
                 <Pressable style={styles.actionButton} onPress={() => loadDraft(item.id)}>
@@ -164,7 +175,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: APP_COLORS.line,
     padding: 18,
-    gap: 14,
+    gap: 12,
   },
   rowBetween: {
     flexDirection: "row",
@@ -194,21 +205,24 @@ const styles = StyleSheet.create({
     color: APP_COLORS.ink,
     fontWeight: "800",
   },
-  winnerPill: {
+  decisionPill: {
     backgroundColor: APP_COLORS.tealSoft,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
+    maxWidth: 150,
   },
-  winnerPillText: {
+  decisionPillText: {
     color: APP_COLORS.teal,
     fontSize: 12,
     fontWeight: "900",
+    textAlign: "center",
   },
   actionRow: {
     flexDirection: "row",
     gap: 10,
     flexWrap: "wrap",
+    marginTop: 4,
   },
   actionButton: {
     backgroundColor: APP_COLORS.canvas,

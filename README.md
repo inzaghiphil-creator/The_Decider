@@ -1,104 +1,132 @@
-﻿# The Decider
+# The Decider
 
-Full project wiki: [WIKI.md](./WIKI.md)
+## Canonical Baseline
 
-A local-first Expo app that teaches evidence-based decision-making.
+Status: `LOCKED`
 
-## What exists now
+Decision flow version: `v1.1`
 
-This repository now contains an MVP with:
+This repository uses the product baseline in [BLUEPRINT.md](C:/Users/inzag/dev/The_Decider/BLUEPRINT.md) as the current source of truth until there is a deliberate version change.
 
-- Guided prompts for facts, assumptions, trusted sources, and learning goals
-- A `Decide` tab for naming a decision, defining two options, and scoring criteria
-- A `Learn` tab with free lessons and Pro-only advanced exercises
-- Quick-start templates for common decision types
-- A live weighted result card with confidence cues
-- Native sharing for the current result and saved decisions
-- Local persistence with Zustand + AsyncStorage
-- A `History` tab for saved decisions
-- A `Settings` tab for local defaults and reset behavior
+The Decider is a cognitive training tool designed to improve decision-making quality over time.
 
-## Core idea
+It is not a productivity app, habit tracker, or generic journal.
 
-The product is not only about choosing between Option A and Option B.
+Its function is to help users:
 
-It is about helping people:
+- Think more clearly under uncertainty
+- Separate facts from feelings
+- Anticipate consequences before acting
+- Reflect on outcomes and learn from mistakes
 
-- Notice the difference between feelings, assumptions, and evidence
-- Prefer trusted sources over hearsay, guesses, and vague confidence
-- Replace assumptions with knowledge whenever possible
-- Make peace with the fact that no process guarantees a perfect outcome
-- Treat poor decisions as feedback and learning opportunities
+The long-term goal is behavioural change, not short-term engagement.
 
-## Product direction
+## Core Principles
 
-This MVP is the foundation for a fuller product:
+### 1. Evidence Over Emotion
 
-1. Local weighted matrix workflow
-2. Decision-quality coaching and post-decision reflection
-3. Monetized Pro curriculum with advanced exercises
-4. Saved decision history
-5. Firebase auth, sync, and production billing
+Users are guided to distinguish:
 
-## Monetization
+- What is known (evidence)
+- What is assumed
+- What is felt
 
-The monetization strategy should improve the user, not just unlock convenience.
+### 2. Pre-Mortem Thinking
 
-- Free tier: core matrix workflow plus foundational lessons
-- Pro tier: advanced decision drills, assumption audits, pre-mortems, and post-decision reviews
-- Purchase boundary: `services/purchases.ts` currently exposes a mock purchase layer that can be replaced by RevenueCat
+Before committing to a decision, users consider:
 
-This keeps the paid offer aligned with the product promise: stronger judgment, better evidence use, and better learning after difficult choices.
+- What could realistically go wrong
+- The severity of those outcomes
+- Whether they are acceptable
 
-## Current structure
+### 3. Reflection Loop
 
-```text
-app/
-  _layout.tsx
-  (tabs)/
-    _layout.tsx
-    index.tsx
-    learn.tsx
-    history.tsx
-    settings.tsx
+After decisions:
 
-components/
-  CriterionCard.tsx
-  ResultCard.tsx
-  ScreenShell.tsx
-  StepperField.tsx
+- Compare expected vs actual outcomes
+- Identify incorrect assumptions
+- Capture learning
 
-constants/
-  guidance.ts
-  lessons.ts
-  templates.ts
-  theme.ts
-  types.ts
+### 4. Failure as Input
 
-services/
-  purchases.ts
+Failure is treated as a learning signal, not a negative outcome.
 
-store/
-  useAppStore.ts
+## Product Philosophy
 
-utils/
-  decision.ts
-```
+- The free version must be genuinely useful on its own.
+- No aggressive upselling or first-screen monetisation.
+- Paid features add depth, not unlock basic functionality.
+- The app must feel calm, private, and trustworthy.
+- No dark patterns, no manipulation, no artificial urgency.
 
-## Run locally
+## Locked Decision Flow Amendment
+
+New mandatory pre-commit step: `Counterfactual check`
+
+Position in flow:
+
+This sits after `Why this choice?` and before final decision save/commit.
+
+Exact prompt:
+
+Title:
+`If you chose the opposite, what’s the most likely outcome?`
+
+Helper text:
+`This helps you catch what you might be missing.`
+
+Follow-up:
+
+Prompt:
+`Does this change your decision?`
+
+Options:
+
+- `No, I’m still confident`
+- `Not sure`
+- `Yes, I want to reconsider`
+
+Behaviour rule:
+
+- If `No` -> continue to final decision
+- If `Not sure` -> allow pause / review before commit
+- If `Yes` -> return user to decision review before commit
+
+Locked wording standard:
+
+Use `most likely outcome` rather than:
+
+- `what would happen`
+- `what could happen`
+- `what is the worst that could happen`
+
+Reason: it keeps the user grounded in probability, not fantasy or catastrophe.
+
+## Updated Canonical Flow
+
+1. What decision are you making?
+2. How urgent is this?
+3. What do you know for certain?
+4. What are you assuming?
+5. What are you feeling about this?
+6. What’s the worst realistic outcome?
+7. What’s the best realistic outcome?
+8. What are you leaning towards?
+9. Why this choice?
+10. If you chose the opposite, what’s the most likely outcome?
+11. Does this change your decision?
+12. What is your decision?
+13. When should you review this?
+
+Reflection loop later.
+
+## Development
 
 Prerequisite: Node.js with npm installed and available on PATH.
 
 ```bash
 npm install
 npx expo start
+npm run lint
+npm run type-check
 ```
-
-## Notes
-
-- The app currently works offline only
-- RevenueCat billing is represented by a mock purchase boundary and still needs production wiring
-- Firebase and push notifications are not wired yet
-- `eas.json` still needs real credentials before store builds
-- `npm install` and `npm run type-check` were run successfully in this environment using the explicit Node path
-- `npm run lint` is still blocked by a broken ESLint dependency tree in `eslint-config-expo` after install

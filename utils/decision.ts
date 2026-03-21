@@ -1,95 +1,74 @@
 import { format } from "date-fns";
 
-import { AppSettings, Criterion, DecisionDraft, DecisionSummary } from "@/constants/types";
+import { CounterfactualResult, DecisionDraft } from "@/constants/types";
 
-function clampScore(value: number) {
-  return Math.max(1, Math.min(5, value));
+function trimValue(value: string) {
+  return value.trim();
 }
 
-function createFallbackCriterion(settings: AppSettings): Criterion {
+export function sanitizeDraftForSave(draft: DecisionDraft): DecisionDraft {
   return {
-    id: "fallback",
-    label: "Importance",
-    weight: settings.defaultWeight,
-    optionAScore: settings.defaultScore,
-    optionBScore: settings.defaultScore,
+    decisionPrompt: trimValue(draft.decisionPrompt),
+    urgency: draft.urgency,
+    facts: trimValue(draft.facts),
+    assumptions: trimValue(draft.assumptions),
+    feelings: trimValue(draft.feelings),
+    worstRealisticOutcome: trimValue(draft.worstRealisticOutcome),
+    canHandleWorstCase: draft.canHandleWorstCase,
+    bestRealisticOutcome: trimValue(draft.bestRealisticOutcome),
+    leaning: trimValue(draft.leaning),
+    whyThisChoice: trimValue(draft.whyThisChoice),
+    oppositeMostLikelyOutcome: trimValue(draft.oppositeMostLikelyOutcome),
+    counterfactualResult: draft.counterfactualResult,
+    finalDecision: trimValue(draft.finalDecision),
+    reviewDueAt: trimValue(draft.reviewDueAt),
   };
-}
-
-function normalizeCriterion(criterion: Criterion, settings: AppSettings): Criterion | null {
-  if (!criterion.label.trim()) {
-    return null;
-  }
-
-  return {
-    ...criterion,
-    label: criterion.label.trim(),
-    weight: clampScore(criterion.weight || settings.defaultWeight),
-    optionAScore: clampScore(criterion.optionAScore || settings.defaultScore),
-    optionBScore: clampScore(criterion.optionBScore || settings.defaultScore),
-  };
-}
-
-export function sanitizeDraftForSave(draft: DecisionDraft, settings: AppSettings): DecisionDraft {
-  const criteria = draft.criteria
-    .map((criterion) => normalizeCriterion(criterion, settings))
-    .filter((criterion): criterion is Criterion => criterion !== null);
-
-  return {
-    title: draft.title.trim(),
-    optionA: draft.optionA.trim(),
-    optionB: draft.optionB.trim(),
-    knownFacts: draft.knownFacts.trim(),
-    assumptions: draft.assumptions.trim(),
-    trustedSources: draft.trustedSources.trim(),
-    learningGoal: draft.learningGoal.trim(),
-    criteria: criteria.length > 0 ? criteria : [normalizeCriterion(createFallbackCriterion(settings), settings)!],
-  };
-}
-
-export function getReadyCriteriaCount(draft: DecisionDraft) {
-  return draft.criteria.filter((criterion) => criterion.label.trim().length > 0).length;
 }
 
 export function isDecisionReady(draft: DecisionDraft) {
-  return Boolean(draft.title.trim() && draft.optionA.trim() && draft.optionB.trim() && getReadyCriteriaCount(draft) > 0);
-}
-
-export function calculateDecisionSummary(draft: DecisionDraft): DecisionSummary {
-  const activeCriteria = draft.criteria.filter((criterion) => criterion.label.trim().length > 0);
-  const optionATotal = activeCriteria.reduce((sum, criterion) => sum + criterion.weight * criterion.optionAScore, 0);
-  const optionBTotal = activeCriteria.reduce((sum, criterion) => sum + criterion.weight * criterion.optionBScore, 0);
-  const delta = Math.abs(optionATotal - optionBTotal);
-
-  if (optionATotal === optionBTotal) {
-    return {
-      optionATotal,
-      optionBTotal,
-      delta,
-      winner: "tie",
-      winnerLabel: "It's a tie",
-      readyCriteria: activeCriteria.length,
-    };
-  }
-
-  const winner = optionATotal > optionBTotal ? "optionA" : "optionB";
-  const winnerLabel = optionATotal > optionBTotal ? draft.optionA || "Option A" : draft.optionB || "Option B";
-
-  return {
-    optionATotal,
-    optionBTotal,
-    delta,
-    winner,
-    winnerLabel,
-    readyCriteria: activeCriteria.length,
-  };
+  return Boolean(
+    draft.decisionPrompt.trim() &&
+      draft.urgency &&
+      draft.facts.trim() &&
+      draft.assumptions.trim() &&
+      draft.feelings.trim() &&
+      draft.worstRealisticOutcome.trim() &&
+      draft.canHandleWorstCase !== null &&
+      draft.bestRealisticOutcome.trim() &&
+      draft.leaning.trim() &&
+      draft.whyThisChoice.trim() &&
+      draft.oppositeMostLikelyOutcome.trim() &&
+      draft.counterfactualResult &&
+      draft.finalDecision.trim() &&
+      draft.reviewDueAt.trim(),
+  );
 }
 
 export function formatSavedAt(isoDate: string) {
   return format(new Date(isoDate), "MMM d, yyyy 'at' h:mm a");
 }
 
-export function describeDecisionConfidence(summary: DecisionSummary) {
+export function getCounterfactualResultLabel(value: CounterfactualResult | null) {
+  if (value === "no") {
+    return "No, I'm still confident";
+  }
+
+  if (value === "not_sure") {
+    return "Not sure";
+  }
+
+  if (value === "yes_reconsider") {
+    return "Yes, I want to reconsider";
+  }
+
+  return "Not answered";
+}
+
+export function describeDecisionConfidence(summary: {
+  optionATotal: number;
+  optionBTotal: number;
+  delta: number;
+}) {
   const maxTotal = Math.max(summary.optionATotal, summary.optionBTotal, 1);
   const ratio = summary.delta / maxTotal;
 
@@ -108,30 +87,27 @@ export function describeDecisionConfidence(summary: DecisionSummary) {
   return "Clear lead";
 }
 
-export function buildDecisionShareText(draft: DecisionDraft, summary: DecisionSummary) {
-  const activeCriteria = draft.criteria.filter((criterion) => criterion.label.trim().length > 0);
-  const criteriaLines = activeCriteria
-    .map(
-      (criterion) =>
-        `- ${criterion.label}: ${draft.optionA} ${criterion.optionAScore}/5 vs ${draft.optionB} ${criterion.optionBScore}/5 (weight ${criterion.weight}/5)`,
-    )
-    .join("\n");
-
+export function buildDecisionShareText(draft: DecisionDraft) {
   return [
-    `The Decider: ${draft.title || "Untitled decision"}`,
+    `The Decider: ${draft.decisionPrompt || "Untitled decision"}`,
     "",
-    draft.knownFacts ? `Known facts: ${draft.knownFacts}` : null,
-    draft.assumptions ? `Assumptions to test: ${draft.assumptions}` : null,
-    draft.trustedSources ? `Trusted sources: ${draft.trustedSources}` : null,
-    draft.learningGoal ? `Learning mindset: ${draft.learningGoal}` : null,
-    draft.knownFacts || draft.assumptions || draft.trustedSources || draft.learningGoal ? "" : null,
-    `${draft.optionA}: ${summary.optionATotal.toFixed(1)}`,
-    `${draft.optionB}: ${summary.optionBTotal.toFixed(1)}`,
-    `Winner: ${summary.winnerLabel}`,
-    `Confidence: ${describeDecisionConfidence(summary)}`,
-    "",
-    "Criteria",
-    criteriaLines || "- No completed criteria yet",
+    draft.urgency ? `How urgent is this? ${draft.urgency}` : null,
+    draft.facts ? `What do you know for certain? ${draft.facts}` : null,
+    draft.assumptions ? `What are you assuming? ${draft.assumptions}` : null,
+    draft.feelings ? `What are you feeling about this? ${draft.feelings}` : null,
+    draft.worstRealisticOutcome ? `What's the worst realistic outcome? ${draft.worstRealisticOutcome}` : null,
+    draft.canHandleWorstCase !== null
+      ? `Is that acceptable? ${draft.canHandleWorstCase ? "Yes, I can handle that." : "No, that is not acceptable."}`
+      : null,
+    draft.bestRealisticOutcome ? `What's the best realistic outcome? ${draft.bestRealisticOutcome}` : null,
+    draft.leaning ? `What are you leaning towards? ${draft.leaning}` : null,
+    draft.whyThisChoice ? `Why this choice? ${draft.whyThisChoice}` : null,
+    draft.oppositeMostLikelyOutcome
+      ? `If you chose the opposite, what's the most likely outcome? ${draft.oppositeMostLikelyOutcome}`
+      : null,
+    draft.counterfactualResult ? `Does this change your decision? ${getCounterfactualResultLabel(draft.counterfactualResult)}` : null,
+    draft.finalDecision ? `What is your decision? ${draft.finalDecision}` : null,
+    draft.reviewDueAt ? `When should you review this? ${draft.reviewDueAt}` : null,
   ]
     .filter((line): line is string => line !== null)
     .join("\n");

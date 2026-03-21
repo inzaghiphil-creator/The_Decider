@@ -2,12 +2,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-import { AppSettings, Criterion, DecisionDraft, DecisionTemplate, SavedDecision } from "@/constants/types";
-import { calculateDecisionSummary, sanitizeDraftForSave } from "@/utils/decision";
+import { AppSettings, DecisionDraft, SavedDecision } from "@/constants/types";
+import { sanitizeDraftForSave } from "@/utils/decision";
 
 const DEFAULT_SETTINGS: AppSettings = {
-  defaultWeight: 3,
-  defaultScore: 3,
   confirmReset: true,
 };
 
@@ -15,39 +13,22 @@ function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function createCriterion(settings: AppSettings, label = ""): Criterion {
+function createEmptyDraft(): DecisionDraft {
   return {
-    id: createId(),
-    label,
-    weight: settings.defaultWeight,
-    optionAScore: settings.defaultScore,
-    optionBScore: settings.defaultScore,
-  };
-}
-
-function createEmptyDraft(settings: AppSettings): DecisionDraft {
-  return {
-    title: "",
-    optionA: "Option A",
-    optionB: "Option B",
-    knownFacts: "",
+    decisionPrompt: "",
+    urgency: null,
+    facts: "",
     assumptions: "",
-    trustedSources: "",
-    learningGoal: "",
-    criteria: [createCriterion(settings)],
-  };
-}
-
-function createDraftFromTemplate(template: DecisionTemplate, settings: AppSettings): DecisionDraft {
-  return {
-    title: template.title,
-    optionA: template.optionA,
-    optionB: template.optionB,
-    knownFacts: "",
-    assumptions: "",
-    trustedSources: "",
-    learningGoal: "",
-    criteria: template.criteria.map((label) => createCriterion(settings, label)),
+    feelings: "",
+    worstRealisticOutcome: "",
+    canHandleWorstCase: null,
+    bestRealisticOutcome: "",
+    leaning: "",
+    whyThisChoice: "",
+    oppositeMostLikelyOutcome: "",
+    counterfactualResult: null,
+    finalDecision: "",
+    reviewDueAt: "",
   };
 }
 
@@ -59,12 +40,8 @@ type AppState = {
   hasPro: boolean;
   completedLessonIds: string[];
   setHydrated: (hydrated: boolean) => void;
-  updateDraftField: <K extends keyof Omit<DecisionDraft, "criteria">>(field: K, value: DecisionDraft[K]) => void;
-  addCriterion: () => void;
-  updateCriterion: (criterionId: string, patch: Partial<Criterion>) => void;
-  removeCriterion: (criterionId: string) => void;
+  updateDraftField: <K extends keyof DecisionDraft>(field: K, value: DecisionDraft[K]) => void;
   resetDraft: () => void;
-  applyTemplate: (template: DecisionTemplate) => void;
   saveDraftToHistory: () => string;
   loadDecisionIntoDraft: (decisionId: string) => void;
   duplicateDecisionToDraft: (decisionId: string) => void;
@@ -79,7 +56,7 @@ export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
       hydrated: false,
-      draft: createEmptyDraft(DEFAULT_SETTINGS),
+      draft: createEmptyDraft(),
       history: [],
       settings: DEFAULT_SETTINGS,
       hasPro: false,
@@ -92,59 +69,27 @@ export const useAppStore = create<AppState>()(
             [field]: value,
           },
         })),
-      addCriterion: () =>
-        set((state) => ({
-          draft: {
-            ...state.draft,
-            criteria: [...state.draft.criteria, createCriterion(state.settings)],
-          },
-        })),
-      updateCriterion: (criterionId, patch) =>
-        set((state) => ({
-          draft: {
-            ...state.draft,
-            criteria: state.draft.criteria.map((criterion) =>
-              criterion.id === criterionId ? { ...criterion, ...patch } : criterion,
-            ),
-          },
-        })),
-      removeCriterion: (criterionId) =>
-        set((state) => {
-          const nextCriteria = state.draft.criteria.filter((criterion) => criterion.id !== criterionId);
-
-          return {
-            draft: {
-              ...state.draft,
-              criteria: nextCriteria.length > 0 ? nextCriteria : [createCriterion(state.settings)],
-            },
-          };
-        }),
       resetDraft: () =>
-        set((state) => ({
-          draft: createEmptyDraft(state.settings),
-        })),
-      applyTemplate: (template) =>
-        set((state) => ({
-          draft: createDraftFromTemplate(template, state.settings),
-        })),
+        set({
+          draft: createEmptyDraft(),
+        }),
       saveDraftToHistory: () => {
         const state = get();
-        const cleanDraft = sanitizeDraftForSave(state.draft, state.settings);
-        const summary = calculateDecisionSummary(cleanDraft);
-        const winnerLabel = summary.winnerLabel;
+        const cleanDraft = sanitizeDraftForSave(state.draft);
+        const now = new Date().toISOString();
         const entry: SavedDecision = {
           ...cleanDraft,
           id: createId(),
-          savedAt: new Date().toISOString(),
-          summary,
+          createdAt: now,
+          updatedAt: now,
         };
 
         set({
           history: [entry, ...state.history],
-          draft: createEmptyDraft(state.settings),
+          draft: createEmptyDraft(),
         });
 
-        return winnerLabel;
+        return entry.finalDecision;
       },
       loadDecisionIntoDraft: (decisionId) =>
         set((state) => {
@@ -155,14 +100,20 @@ export const useAppStore = create<AppState>()(
 
           return {
             draft: {
-              title: match.title,
-              optionA: match.optionA,
-              optionB: match.optionB,
-              knownFacts: match.knownFacts,
+              decisionPrompt: match.decisionPrompt,
+              urgency: match.urgency,
+              facts: match.facts,
               assumptions: match.assumptions,
-              trustedSources: match.trustedSources,
-              learningGoal: match.learningGoal,
-              criteria: match.criteria.map((criterion) => ({ ...criterion, id: createId() })),
+              feelings: match.feelings,
+              worstRealisticOutcome: match.worstRealisticOutcome,
+              canHandleWorstCase: match.canHandleWorstCase,
+              bestRealisticOutcome: match.bestRealisticOutcome,
+              leaning: match.leaning,
+              whyThisChoice: match.whyThisChoice,
+              oppositeMostLikelyOutcome: match.oppositeMostLikelyOutcome,
+              counterfactualResult: match.counterfactualResult,
+              finalDecision: match.finalDecision,
+              reviewDueAt: match.reviewDueAt,
             },
           };
         }),
@@ -175,14 +126,20 @@ export const useAppStore = create<AppState>()(
 
           return {
             draft: {
-              title: `${match.title} copy`,
-              optionA: match.optionA,
-              optionB: match.optionB,
-              knownFacts: match.knownFacts,
+              decisionPrompt: `${match.decisionPrompt} copy`,
+              urgency: match.urgency,
+              facts: match.facts,
               assumptions: match.assumptions,
-              trustedSources: match.trustedSources,
-              learningGoal: match.learningGoal,
-              criteria: match.criteria.map((criterion) => ({ ...criterion, id: createId() })),
+              feelings: match.feelings,
+              worstRealisticOutcome: match.worstRealisticOutcome,
+              canHandleWorstCase: match.canHandleWorstCase,
+              bestRealisticOutcome: match.bestRealisticOutcome,
+              leaning: match.leaning,
+              whyThisChoice: match.whyThisChoice,
+              oppositeMostLikelyOutcome: match.oppositeMostLikelyOutcome,
+              counterfactualResult: match.counterfactualResult,
+              finalDecision: "",
+              reviewDueAt: match.reviewDueAt,
             },
           };
         }),

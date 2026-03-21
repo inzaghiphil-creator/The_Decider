@@ -1,7 +1,6 @@
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
 import { ScreenShell } from "@/components/ScreenShell";
-import { StepperField } from "@/components/StepperField";
 import { APP_COLORS, APP_METRICS } from "@/constants/theme";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -26,14 +25,14 @@ export default function SettingsScreen() {
     <ScreenShell hydrated={hydrated}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <Text style={styles.eyebrow}>Local-first MVP</Text>
+          <Text style={styles.eyebrow}>Local-first beta</Text>
           <Text style={styles.title}>Settings</Text>
-          <Text style={styles.subtitle}>Tune product defaults and expose the monetization path clearly.</Text>
+          <Text style={styles.subtitle}>Keep the app calm, private, and trustworthy while the decision flow matures.</Text>
         </View>
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Pro access</Text>
-          <Text style={styles.helperText}>Pro should sell deeper training, not convenience fluff.</Text>
+          <Text style={styles.helperText}>Paid should add depth, not remove usefulness from the free version.</Text>
           <View style={styles.snapshotRow}>
             <Text style={styles.snapshotLabel}>Status</Text>
             <Text style={styles.snapshotValue}>{hasPro ? "Unlocked" : "Free plan"}</Text>
@@ -43,24 +42,6 @@ export default function SettingsScreen() {
               <Text style={styles.proButtonText}>Mock unlock Pro</Text>
             </Pressable>
           ) : null}
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Defaults</Text>
-          <StepperField
-            label="Default weight"
-            value={settings.defaultWeight}
-            onChange={(value) => updateSettings({ defaultWeight: value })}
-            min={1}
-            max={5}
-          />
-          <StepperField
-            label="Default score"
-            value={settings.defaultScore}
-            onChange={(value) => updateSettings({ defaultScore: value })}
-            min={1}
-            max={5}
-          />
         </View>
 
         <View style={styles.card}>
@@ -85,8 +66,12 @@ export default function SettingsScreen() {
             <Text style={styles.snapshotValue}>{historyCount}</Text>
           </View>
           <View style={styles.snapshotRow}>
-            <Text style={styles.snapshotLabel}>Draft criteria</Text>
-            <Text style={styles.snapshotValue}>{draft.criteria.length}</Text>
+            <Text style={styles.snapshotLabel}>Current draft</Text>
+            <Text style={styles.snapshotValue}>{draft.decisionPrompt.trim() ? "In progress" : "Empty"}</Text>
+          </View>
+          <View style={styles.snapshotRow}>
+            <Text style={styles.snapshotLabel}>Review reminder</Text>
+            <Text style={styles.snapshotValue}>{draft.reviewDueAt.trim() || "Not set"}</Text>
           </View>
           <Pressable style={styles.clearButton} onPress={confirmClearHistory}>
             <Text style={styles.clearButtonText}>Clear local history</Text>
@@ -157,6 +142,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingVertical: 4,
+    gap: 12,
   },
   snapshotLabel: {
     color: APP_COLORS.muted,
@@ -166,6 +152,8 @@ const styles = StyleSheet.create({
     color: APP_COLORS.ink,
     fontSize: 16,
     fontWeight: "900",
+    flexShrink: 1,
+    textAlign: "right",
   },
   clearButton: {
     marginTop: 8,

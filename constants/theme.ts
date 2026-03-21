@@ -23,5 +23,5 @@ export const APP_METRICS = {
 
 export const APP_COPY = {
   decideIntro:
-    "Use evidence, not panic. Separate what you know from what you assume, weigh the real factors, and treat every outcome as feedback.",
+    "Use evidence, not panic. Separate what you know from what you assume, notice what you feel, and commit only after a realistic check of what could happen.",
 } as const;

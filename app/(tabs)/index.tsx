@@ -1,233 +1,491 @@
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { useState } from "react";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
-import { CriterionCard } from "@/components/CriterionCard";
-import { ResultCard } from "@/components/ResultCard";
 import { ScreenShell } from "@/components/ScreenShell";
-import { DECISION_LESSONS, EVIDENCE_HIERARCHY } from "@/constants/guidance";
-import { DECISION_TEMPLATES } from "@/constants/templates";
 import { APP_COLORS, APP_COPY, APP_METRICS } from "@/constants/theme";
-import { buildDecisionShareText, calculateDecisionSummary, getReadyCriteriaCount, isDecisionReady } from "@/utils/decision";
+import { CounterfactualResult, DecisionDraft, UrgencyLevel } from "@/constants/types";
 import { useAppStore } from "@/store/useAppStore";
+import { buildDecisionShareText, getCounterfactualResultLabel, isDecisionReady } from "@/utils/decision";
+
+type FlowStep =
+  | "decisionPrompt"
+  | "urgency"
+  | "facts"
+  | "assumptions"
+  | "feelings"
+  | "worstRealisticOutcome"
+  | "bestRealisticOutcome"
+  | "leaning"
+  | "whyThisChoice"
+  | "oppositeMostLikelyOutcome"
+  | "counterfactualResult"
+  | "review"
+  | "finalDecision"
+  | "reviewDueAt";
+
+const ORDERED_STEPS: FlowStep[] = [
+  "decisionPrompt",
+  "urgency",
+  "facts",
+  "assumptions",
+  "feelings",
+  "worstRealisticOutcome",
+  "bestRealisticOutcome",
+  "leaning",
+  "whyThisChoice",
+  "oppositeMostLikelyOutcome",
+  "counterfactualResult",
+  "finalDecision",
+  "reviewDueAt",
+];
+
+const URGENCY_OPTIONS: { label: string; value: UrgencyLevel }[] = [
+  { label: "Low", value: "low" },
+  { label: "Medium", value: "medium" },
+  { label: "High", value: "high" },
+  { label: "Urgent", value: "urgent" },
+];
+
+const COUNTERFACTUAL_OPTIONS: { label: string; value: CounterfactualResult }[] = [
+  { label: "No, I'm still confident", value: "no" },
+  { label: "Not sure", value: "not_sure" },
+  { label: "Yes, I want to reconsider", value: "yes_reconsider" },
+];
+
+function getStepPosition(step: FlowStep) {
+  return ORDERED_STEPS.indexOf(step) + 1;
+}
+
+function getNextStep(step: FlowStep, draft: DecisionDraft): FlowStep | null {
+  if (step === "counterfactualResult") {
+    if (draft.counterfactualResult === "no") {
+      return "finalDecision";
+    }
+
+    if (draft.counterfactualResult === "not_sure") {
+      return "review";
+    }
+
+    if (draft.counterfactualResult === "yes_reconsider") {
+      return "leaning";
+    }
+  }
+
+  if (step === "review") {
+    return "finalDecision";
+  }
+
+  const currentIndex = ORDERED_STEPS.indexOf(step);
+  if (currentIndex === -1 || currentIndex === ORDERED_STEPS.length - 1) {
+    return null;
+  }
+
+  return ORDERED_STEPS[currentIndex + 1];
+}
+
+function getPreviousStep(step: FlowStep, draft: DecisionDraft): FlowStep | null {
+  if (step === "review") {
+    return "counterfactualResult";
+  }
+
+  if (step === "finalDecision" && draft.counterfactualResult === "not_sure") {
+    return "review";
+  }
+
+  const currentIndex = ORDERED_STEPS.indexOf(step);
+  if (currentIndex <= 0) {
+    return null;
+  }
+
+  return ORDERED_STEPS[currentIndex - 1];
+}
+
+function isStepComplete(step: FlowStep, draft: DecisionDraft) {
+  switch (step) {
+    case "decisionPrompt":
+      return Boolean(draft.decisionPrompt.trim());
+    case "urgency":
+      return draft.urgency !== null;
+    case "facts":
+      return Boolean(draft.facts.trim());
+    case "assumptions":
+      return Boolean(draft.assumptions.trim());
+    case "feelings":
+      return Boolean(draft.feelings.trim());
+    case "worstRealisticOutcome":
+      return Boolean(draft.worstRealisticOutcome.trim() && draft.canHandleWorstCase !== null);
+    case "bestRealisticOutcome":
+      return Boolean(draft.bestRealisticOutcome.trim());
+    case "leaning":
+      return Boolean(draft.leaning.trim());
+    case "whyThisChoice":
+      return Boolean(draft.whyThisChoice.trim());
+    case "oppositeMostLikelyOutcome":
+      return Boolean(draft.oppositeMostLikelyOutcome.trim());
+    case "counterfactualResult":
+      return draft.counterfactualResult !== null;
+    case "review":
+      return true;
+    case "finalDecision":
+      return Boolean(draft.finalDecision.trim());
+    case "reviewDueAt":
+      return Boolean(draft.reviewDueAt.trim());
+  }
+}
 
 export default function DecideScreen() {
   const hydrated = useAppStore((state) => state.hydrated);
   const draft = useAppStore((state) => state.draft);
   const settings = useAppStore((state) => state.settings);
   const updateDraftField = useAppStore((state) => state.updateDraftField);
-  const addCriterion = useAppStore((state) => state.addCriterion);
-  const applyTemplate = useAppStore((state) => state.applyTemplate);
-  const updateCriterion = useAppStore((state) => state.updateCriterion);
-  const removeCriterion = useAppStore((state) => state.removeCriterion);
   const resetDraft = useAppStore((state) => state.resetDraft);
   const saveDraftToHistory = useAppStore((state) => state.saveDraftToHistory);
+  const [currentStep, setCurrentStep] = useState<FlowStep>("decisionPrompt");
 
-  const summary = calculateDecisionSummary(draft);
-  const readyCriteria = getReadyCriteriaCount(draft);
   const canSave = isDecisionReady(draft);
+  const previousStep = getPreviousStep(currentStep, draft);
+  const nextStep = getNextStep(currentStep, draft);
 
   const handleReset = () => {
+    const performReset = () => {
+      resetDraft();
+      setCurrentStep("decisionPrompt");
+    };
+
     if (settings.confirmReset) {
       Alert.alert("Start over?", "This clears the current draft but keeps saved history.", [
         { text: "Cancel", style: "cancel" },
-        { text: "Start over", style: "destructive", onPress: resetDraft },
+        { text: "Start over", style: "destructive", onPress: performReset },
       ]);
       return;
     }
 
-    resetDraft();
+    performReset();
   };
 
   const handleSave = () => {
     if (!canSave) {
-      Alert.alert("More detail needed", "Add a title, name both options, and complete at least one criterion.");
+      Alert.alert("More detail needed", "Complete the full decision flow before saving.");
       return;
     }
 
-    const winner = saveDraftToHistory();
-    Alert.alert("Saved", `${winner} now lives in your decision history.`);
+    const finalDecision = saveDraftToHistory();
+    setCurrentStep("decisionPrompt");
+    Alert.alert("Saved", `${finalDecision} is now in your decision history.`);
   };
 
   const handleShare = async () => {
     if (!canSave) {
-      Alert.alert("Nothing to share yet", "Complete the decision basics and at least one criterion first.");
+      Alert.alert("Nothing to share yet", "Complete the full decision flow before sharing.");
       return;
     }
 
     await Share.share({
-      message: buildDecisionShareText(draft, summary),
-      title: draft.title || "The Decider",
+      message: buildDecisionShareText(draft),
+      title: draft.decisionPrompt || "The Decider",
     });
   };
 
-  return (
-    <ScreenShell hydrated={hydrated}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.flex}
-      >
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-          <View style={styles.hero}>
-            <View style={styles.heroOrbPrimary} />
-            <View style={styles.heroOrbSecondary} />
-            <Text style={styles.eyebrow}>Weighted matrix MVP</Text>
-            <Text style={styles.title}>Make the hard choice concrete.</Text>
-            <Text style={styles.subtitle}>{APP_COPY.decideIntro}</Text>
-          </View>
+  const handleNext = () => {
+    if (!isStepComplete(currentStep, draft)) {
+      Alert.alert("Keep going", "Finish this step before moving on.");
+      return;
+    }
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Think clearly first</Text>
-            <Text style={styles.helperCopy}>A good decision starts by separating evidence from emotion.</Text>
-            <View style={styles.guidanceBlock}>
-              <Text style={styles.guidanceHeading}>Hierarchy of evidence</Text>
-              {EVIDENCE_HIERARCHY.map((item, index) => (
-                <Text key={item} style={styles.guidanceItem}>
-                  {index + 1}. {item}
-                </Text>
-              ))}
-            </View>
-          </View>
+    if (nextStep) {
+      setCurrentStep(nextStep);
+    }
+  };
 
+  const renderTextStep = (
+    title: string,
+    helperText: string,
+    field: keyof DecisionDraft,
+    placeholder: string,
+    multiline = true,
+  ) => (
+    <View style={styles.card}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text style={styles.helperCopy}>{helperText}</Text>
+      <TextInput
+        placeholder={placeholder}
+        placeholderTextColor={APP_COLORS.muted}
+        style={[styles.input, multiline && styles.textArea]}
+        multiline={multiline}
+        textAlignVertical={multiline ? "top" : "center"}
+        value={String(draft[field] ?? "")}
+        onChangeText={(value) => updateDraftField(field, value as never)}
+      />
+    </View>
+  );
+
+  const renderCurrentStep = () => {
+    switch (currentStep) {
+      case "decisionPrompt":
+        return renderTextStep(
+          "What decision are you making?",
+          "Name the decision as clearly and plainly as you can.",
+          "decisionPrompt",
+          "Example: Should I take the summer job?",
+        );
+      case "urgency":
+        return (
           <View style={styles.card}>
-            <View style={styles.rowBetween}>
-              <View>
-                <Text style={styles.sectionTitle}>Quick start</Text>
-                <Text style={styles.sectionHint}>Load a starter decision and adjust it.</Text>
-              </View>
-            </View>
-            <View style={styles.templateWrap}>
-              {DECISION_TEMPLATES.map((template) => (
-                <Pressable key={template.id} style={styles.templateChip} onPress={() => applyTemplate(template)}>
-                  <Text style={styles.templateChipText}>{template.label}</Text>
+            <Text style={styles.sectionTitle}>How urgent is this?</Text>
+            <Text style={styles.helperCopy}>Urgent decisions still need care, but the flow should stay brief.</Text>
+            <View style={styles.choiceWrap}>
+              {URGENCY_OPTIONS.map((option) => (
+                <Pressable
+                  key={option.value}
+                  style={[styles.choiceChip, draft.urgency === option.value && styles.choiceChipActive]}
+                  onPress={() => updateDraftField("urgency", option.value)}
+                >
+                  <Text style={[styles.choiceChipText, draft.urgency === option.value && styles.choiceChipTextActive]}>
+                    {option.label}
+                  </Text>
                 </Pressable>
               ))}
             </View>
           </View>
-
+        );
+      case "facts":
+        return renderTextStep(
+          "What do you know for certain?",
+          "Separate evidence from guesses. Keep this concrete.",
+          "facts",
+          "Facts, dates, constraints, observations, or evidence you can stand behind...",
+        );
+      case "assumptions":
+        return renderTextStep(
+          "What are you assuming?",
+          "Name the parts of your thinking that still need testing.",
+          "assumptions",
+          "What are you taking for granted right now?",
+        );
+      case "feelings":
+        return renderTextStep(
+          "What are you feeling about this?",
+          "Feelings matter. The goal is to notice them without confusing them with evidence.",
+          "feelings",
+          "What emotions are shaping this decision?",
+        );
+      case "worstRealisticOutcome":
+        return (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Decision</Text>
+            <Text style={styles.sectionTitle}>What's the worst realistic outcome?</Text>
+            <Text style={styles.helperCopy}>Stay realistic. This is about probable downside, not catastrophe fantasy.</Text>
             <TextInput
-              placeholder="What are you deciding?"
-              placeholderTextColor={APP_COLORS.muted}
-              style={styles.input}
-              value={draft.title}
-              onChangeText={(value) => updateDraftField("title", value)}
-            />
-            <View style={styles.optionRow}>
-              <View style={styles.optionColumn}>
-                <Text style={styles.inputLabel}>Option A</Text>
-                <TextInput
-                  placeholder="Name the first option"
-                  placeholderTextColor={APP_COLORS.muted}
-                  style={styles.input}
-                  value={draft.optionA}
-                  onChangeText={(value) => updateDraftField("optionA", value)}
-                />
-              </View>
-              <View style={styles.optionColumn}>
-                <Text style={styles.inputLabel}>Option B</Text>
-                <TextInput
-                  placeholder="Name the second option"
-                  placeholderTextColor={APP_COLORS.muted}
-                  style={styles.input}
-                  value={draft.optionB}
-                  onChangeText={(value) => updateDraftField("optionB", value)}
-                />
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Evidence check</Text>
-            <Text style={styles.helperCopy}>Replace guesses with things you can point to.</Text>
-            <Text style={styles.inputLabel}>What do you know for sure?</Text>
-            <TextInput
-              placeholder="Facts, numbers, dates, constraints, firsthand observations..."
+              placeholder="What could realistically go wrong?"
               placeholderTextColor={APP_COLORS.muted}
               style={[styles.input, styles.textArea]}
               multiline
               textAlignVertical="top"
-              value={draft.knownFacts}
-              onChangeText={(value) => updateDraftField("knownFacts", value)}
+              value={draft.worstRealisticOutcome}
+              onChangeText={(value) => updateDraftField("worstRealisticOutcome", value)}
             />
-            <Text style={styles.inputLabel}>What are you assuming?</Text>
-            <TextInput
-              placeholder="List beliefs that still need testing or confirmation..."
-              placeholderTextColor={APP_COLORS.muted}
-              style={[styles.input, styles.textArea]}
-              multiline
-              textAlignVertical="top"
-              value={draft.assumptions}
-              onChangeText={(value) => updateDraftField("assumptions", value)}
-            />
-            <Text style={styles.inputLabel}>Which sources do you trust?</Text>
-            <TextInput
-              placeholder="Primary source, expert, official document, research, direct conversation..."
-              placeholderTextColor={APP_COLORS.muted}
-              style={[styles.input, styles.textArea]}
-              multiline
-              textAlignVertical="top"
-              value={draft.trustedSources}
-              onChangeText={(value) => updateDraftField("trustedSources", value)}
-            />
-          </View>
-
-          <View style={styles.card}>
-            <View style={styles.rowBetween}>
-              <View>
-                <Text style={styles.sectionTitle}>Criteria</Text>
-                <Text style={styles.sectionHint}>{readyCriteria} ready to score</Text>
-              </View>
-              <Pressable style={styles.secondaryButton} onPress={addCriterion}>
-                <Text style={styles.secondaryButtonText}>Add criterion</Text>
+            <Text style={styles.inputLabel}>Is that acceptable?</Text>
+            <View style={styles.choiceWrap}>
+              <Pressable
+                style={[styles.choiceChip, draft.canHandleWorstCase === true && styles.choiceChipActive]}
+                onPress={() => updateDraftField("canHandleWorstCase", true)}
+              >
+                <Text
+                  style={[styles.choiceChipText, draft.canHandleWorstCase === true && styles.choiceChipTextActive]}
+                >
+                  Yes, I can handle that
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.choiceChip, draft.canHandleWorstCase === false && styles.choiceChipActive]}
+                onPress={() => updateDraftField("canHandleWorstCase", false)}
+              >
+                <Text
+                  style={[styles.choiceChipText, draft.canHandleWorstCase === false && styles.choiceChipTextActive]}
+                >
+                  No, that feels too costly
+                </Text>
               </Pressable>
             </View>
-            <Text style={styles.helperCopy}>Weights express importance. Scores express how well each option performs.</Text>
-            <View style={styles.criteriaStack}>
-              {draft.criteria.map((criterion, index) => (
-                <CriterionCard
-                  key={criterion.id}
-                  criterion={criterion}
-                  index={index}
-                  optionA={draft.optionA || "Option A"}
-                  optionB={draft.optionB || "Option B"}
-                  canRemove={draft.criteria.length > 1}
-                  onChange={(patch) => updateCriterion(criterion.id, patch)}
-                  onRemove={() => removeCriterion(criterion.id)}
-                />
-              ))}
-            </View>
           </View>
-
+        );
+      case "bestRealisticOutcome":
+        return renderTextStep(
+          "What's the best realistic outcome?",
+          "Stay grounded here too. What is the best believable upside?",
+          "bestRealisticOutcome",
+          "If this goes well, what is the most realistic good outcome?",
+        );
+      case "leaning":
+        return renderTextStep(
+          "What are you leaning towards?",
+          "Say where your current thinking is pointing before you lock it in.",
+          "leaning",
+          "What are you leaning towards right now?",
+        );
+      case "whyThisChoice":
+        return renderTextStep(
+          "Why this choice?",
+          "State the reasoning in plain language. This is the pre-commit rationale.",
+          "whyThisChoice",
+          "Why does this choice currently seem right?",
+        );
+      case "oppositeMostLikelyOutcome":
+        return renderTextStep(
+          "If you chose the opposite, what's the most likely outcome?",
+          "This helps you catch what you might be missing.",
+          "oppositeMostLikelyOutcome",
+          "If you chose the opposite, what is the most likely outcome?",
+        );
+      case "counterfactualResult":
+        return (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Learning mindset</Text>
-            <Text style={styles.helperCopy}>The goal is not to never be wrong. The goal is to learn well and make the next decision better.</Text>
-            <TextInput
-              placeholder="If this choice goes badly, what would you want to learn from it?"
-              placeholderTextColor={APP_COLORS.muted}
-              style={[styles.input, styles.textArea]}
-              multiline
-              textAlignVertical="top"
-              value={draft.learningGoal}
-              onChangeText={(value) => updateDraftField("learningGoal", value)}
-            />
-            <View style={styles.guidanceBlock}>
-              {DECISION_LESSONS.map((item) => (
-                <Text key={item} style={styles.guidanceItem}>
-                  • {item}
-                </Text>
+            <Text style={styles.sectionTitle}>Does this change your decision?</Text>
+            <Text style={styles.helperCopy}>Choose the response that best matches your current thinking.</Text>
+            <View style={styles.choiceStack}>
+              {COUNTERFACTUAL_OPTIONS.map((option) => (
+                <Pressable
+                  key={option.value}
+                  style={[styles.choiceCard, draft.counterfactualResult === option.value && styles.choiceCardActive]}
+                  onPress={() => {
+                    updateDraftField("counterfactualResult", option.value);
+                    const next = getNextStep("counterfactualResult", { ...draft, counterfactualResult: option.value });
+                    if (next) {
+                      setCurrentStep(next);
+                    }
+                  }}
+                >
+                  <Text
+                    style={[styles.choiceCardText, draft.counterfactualResult === option.value && styles.choiceCardTextActive]}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
               ))}
             </View>
           </View>
+        );
+      case "review":
+        return (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Pause and review</Text>
+            <Text style={styles.helperCopy}>
+              You marked this as not sure. Review the thinking below before you commit.
+            </Text>
+            <View style={styles.reviewBlock}>
+              <Text style={styles.reviewItem}>
+                <Text style={styles.detailLabel}>What decision are you making? </Text>
+                {draft.decisionPrompt}
+              </Text>
+              <Text style={styles.reviewItem}>
+                <Text style={styles.detailLabel}>What are you feeling about this? </Text>
+                {draft.feelings}
+              </Text>
+              <Text style={styles.reviewItem}>
+                <Text style={styles.detailLabel}>What's the worst realistic outcome? </Text>
+                {draft.worstRealisticOutcome}
+              </Text>
+              <Text style={styles.reviewItem}>
+                <Text style={styles.detailLabel}>What's the best realistic outcome? </Text>
+                {draft.bestRealisticOutcome}
+              </Text>
+              <Text style={styles.reviewItem}>
+                <Text style={styles.detailLabel}>What are you leaning towards? </Text>
+                {draft.leaning}
+              </Text>
+              <Text style={styles.reviewItem}>
+                <Text style={styles.detailLabel}>If you chose the opposite, what's the most likely outcome? </Text>
+                {draft.oppositeMostLikelyOutcome}
+              </Text>
+            </View>
+            <View style={styles.actions}>
+              <Pressable style={styles.secondaryButton} onPress={() => setCurrentStep("leaning")}>
+                <Text style={styles.secondaryButtonText}>Return to review</Text>
+              </Pressable>
+              <Pressable style={styles.primaryButton} onPress={() => setCurrentStep("finalDecision")}>
+                <Text style={styles.primaryButtonText}>Continue when ready</Text>
+              </Pressable>
+            </View>
+          </View>
+        );
+      case "finalDecision":
+        return renderTextStep(
+          "What is your decision?",
+          `Counterfactual result: ${getCounterfactualResultLabel(draft.counterfactualResult)}`,
+          "finalDecision",
+          "State your final decision clearly.",
+        );
+      case "reviewDueAt":
+        return renderTextStep(
+          "When should you review this?",
+          "Set a realistic moment to revisit the outcome and learn from what happened.",
+          "reviewDueAt",
+          "Example: Next Friday evening or 2026-03-28",
+          false,
+        );
+    }
+  };
 
-          <ResultCard summary={summary} optionA={draft.optionA || "Option A"} optionB={draft.optionB || "Option B"} />
+  return (
+    <ScreenShell hydrated={hydrated}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.flex}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+          <View style={styles.hero}>
+            <View style={styles.heroOrbPrimary} />
+            <View style={styles.heroOrbSecondary} />
+            <Text style={styles.eyebrow}>Decision Flow v1.1</Text>
+            <Text style={styles.title}>Pause before you commit.</Text>
+            <Text style={styles.subtitle}>{APP_COPY.decideIntro}</Text>
+          </View>
+
+          <View style={styles.progressCard}>
+            <Text style={styles.progressLabel}>
+              {currentStep === "review" ? "Review before commit" : `Step ${getStepPosition(currentStep)} of ${ORDERED_STEPS.length}`}
+            </Text>
+            <Text style={styles.progressTitle}>
+              {currentStep === "review" ? "Decision review" : ORDERED_STEPS[getStepPosition(currentStep) - 1]}
+            </Text>
+          </View>
+
+          {renderCurrentStep()}
 
           <View style={styles.actions}>
-            <Pressable style={[styles.primaryButton, !canSave && styles.buttonDisabled]} onPress={handleSave}>
-              <Text style={styles.primaryButtonText}>Save decision</Text>
-            </Pressable>
-            <Pressable style={styles.shareButton} onPress={handleShare}>
-              <Text style={styles.shareButtonText}>Share result</Text>
-            </Pressable>
+            {previousStep ? (
+              <Pressable style={styles.secondaryButton} onPress={() => setCurrentStep(previousStep)}>
+                <Text style={styles.secondaryButtonText}>Back</Text>
+              </Pressable>
+            ) : null}
+
+            {currentStep !== "counterfactualResult" && currentStep !== "review" && currentStep !== "reviewDueAt" ? (
+              <Pressable
+                style={[styles.primaryButton, !isStepComplete(currentStep, draft) && styles.buttonDisabled]}
+                onPress={handleNext}
+              >
+                <Text style={styles.primaryButtonText}>Next</Text>
+              </Pressable>
+            ) : null}
+
+            {currentStep === "reviewDueAt" ? (
+              <>
+                <Pressable style={[styles.primaryButton, !canSave && styles.buttonDisabled]} onPress={handleSave}>
+                  <Text style={styles.primaryButtonText}>Save decision</Text>
+                </Pressable>
+                <Pressable style={styles.shareButton} onPress={handleShare}>
+                  <Text style={styles.shareButtonText}>Share draft</Text>
+                </Pressable>
+              </>
+            ) : null}
+
             <Pressable style={styles.ghostButton} onPress={handleReset}>
               <Text style={styles.ghostButtonText}>Start over</Text>
             </Pressable>
@@ -292,7 +550,27 @@ const styles = StyleSheet.create({
     color: APP_COLORS.cardSoft,
     fontSize: 15,
     lineHeight: 22,
-    maxWidth: 280,
+    maxWidth: 300,
+  },
+  progressCard: {
+    backgroundColor: APP_COLORS.card,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: APP_COLORS.line,
+    padding: 16,
+    gap: 4,
+  },
+  progressLabel: {
+    color: APP_COLORS.accent,
+    fontSize: 12,
+    fontWeight: "900",
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+  },
+  progressTitle: {
+    color: APP_COLORS.ink,
+    fontSize: 18,
+    fontWeight: "800",
   },
   card: {
     backgroundColor: APP_COLORS.card,
@@ -307,57 +585,15 @@ const styles = StyleSheet.create({
     fontSize: 21,
     fontWeight: "800",
   },
-  sectionHint: {
-    color: APP_COLORS.muted,
-    fontSize: 13,
-    marginTop: 2,
-  },
   helperCopy: {
     color: APP_COLORS.muted,
     fontSize: 14,
     lineHeight: 21,
   },
-  templateWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-  },
-  guidanceBlock: {
-    backgroundColor: APP_COLORS.canvas,
-    borderRadius: 18,
-    padding: 14,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: APP_COLORS.line,
-  },
-  guidanceHeading: {
-    color: APP_COLORS.ink,
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  guidanceItem: {
-    color: APP_COLORS.inkSoft,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  templateChip: {
-    backgroundColor: APP_COLORS.canvas,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: APP_COLORS.line,
-  },
-  templateChipText: {
-    color: APP_COLORS.ink,
-    fontWeight: "800",
-    fontSize: 13,
-  },
   inputLabel: {
     color: APP_COLORS.muted,
     fontSize: 13,
     fontWeight: "700",
-    marginBottom: 8,
   },
   input: {
     borderWidth: 1,
@@ -370,34 +606,71 @@ const styles = StyleSheet.create({
     color: APP_COLORS.ink,
   },
   textArea: {
-    minHeight: 92,
+    minHeight: 120,
   },
-  optionRow: {
+  choiceWrap: {
     flexDirection: "row",
-    gap: 12,
+    flexWrap: "wrap",
+    gap: 10,
   },
-  optionColumn: {
-    flex: 1,
-  },
-  rowBetween: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 12,
-  },
-  secondaryButton: {
-    backgroundColor: APP_COLORS.ink,
+  choiceChip: {
+    backgroundColor: APP_COLORS.canvas,
     borderRadius: 999,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: APP_COLORS.line,
   },
-  secondaryButtonText: {
-    color: APP_COLORS.card,
+  choiceChipActive: {
+    backgroundColor: APP_COLORS.ink,
+    borderColor: APP_COLORS.ink,
+  },
+  choiceChipText: {
+    color: APP_COLORS.ink,
     fontWeight: "800",
     fontSize: 13,
   },
-  criteriaStack: {
-    gap: 12,
+  choiceChipTextActive: {
+    color: APP_COLORS.card,
+  },
+  choiceStack: {
+    gap: 10,
+  },
+  choiceCard: {
+    backgroundColor: APP_COLORS.canvas,
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: APP_COLORS.line,
+  },
+  choiceCardActive: {
+    backgroundColor: APP_COLORS.ink,
+    borderColor: APP_COLORS.ink,
+  },
+  choiceCardText: {
+    color: APP_COLORS.ink,
+    fontWeight: "800",
+    fontSize: 14,
+  },
+  choiceCardTextActive: {
+    color: APP_COLORS.card,
+  },
+  reviewBlock: {
+    backgroundColor: APP_COLORS.canvas,
+    borderRadius: 18,
+    padding: 14,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: APP_COLORS.line,
+  },
+  reviewItem: {
+    color: APP_COLORS.inkSoft,
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  detailLabel: {
+    color: APP_COLORS.ink,
+    fontWeight: "800",
   },
   actions: {
     gap: 10,
@@ -409,6 +682,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   primaryButtonText: {
+    color: APP_COLORS.card,
+    fontSize: 16,
+    fontWeight: "900",
+  },
+  secondaryButton: {
+    backgroundColor: APP_COLORS.ink,
+    borderRadius: 18,
+    paddingVertical: 16,
+    alignItems: "center",
+  },
+  secondaryButtonText: {
     color: APP_COLORS.card,
     fontSize: 16,
     fontWeight: "900",
